@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Stock Prediction Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        body {
+            margin: 0;
+            font-family: Arial;
+            background: #0f172a;
+            color: white;
+        }
+
+        header {
+            background: #1e293b;
+            padding: 15px;
+            text-align: center;
+            font-size: 22px;
+        }
+
+        .card {
+            background: #1e293b;
+            margin: 20px auto;
+            padding: 20px;
+            width: 320px;
+            border-radius: 10px;
+            text-align: center;
+        }
+
+        input, select, button {
+            width: 100%;
+            padding: 10px;
+            margin-top: 10px;
+            border-radius: 6px;
+            border: none;
+        }
+
+        button {
+            background: #38bdf8;
+            cursor: pointer;
+        }
+
+        /* Suggestions */
+        #suggestions {
+            position: absolute;
+            background: white;
+            color: black;
+            width: 100%;
+            border-radius: 6px;
+            max-height: 150px;
+            overflow-y: auto;
+            z-index: 1000;
+        }
+
+        #suggestions div {
+            padding: 8px;
+            cursor: pointer;
+        }
+
+        #suggestions div:hover {
+            background: #38bdf8;
+        }
+
+        .container {
+            display: flex;
+            justify-content: space-between;
+            padding: 20px;
+        }
+
+        .left { width: 65%; }
+        .right { width: 30%; }
+
+        canvas {
+            width: 100% !important;
+            height: 300px !important;
+            background: white;
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+
+        table {
+            width: 100%;
+            background: white;
+            color: black;
+            border-collapse: collapse;
+        }
+
+        th, td {
+            padding: 8px;
+            border: 1px solid #ccc;
+            text-align: center;
+        }
+
+        th {
+            background: #38bdf8;
+        }
+
+        h3 { text-align: center; }
+
+        .error {
+            color: red;
+            text-align: center;
+        }
+    </style>
+</head>
+
+<body>
+
+<header>📊 Stock Prediction Dashboard (7 Days)</header>
+
+<div class="card">
+    <form action="/predict" method="post">
+
+        <!-- 🔍 Search with suggestions -->
+        <div style="position:relative;">
+            <input type="text" id="stock_input" name="stock_input"
+                   placeholder="Search stock (AAPL, TSLA, INFY.NS)"
+                   value="{{ stock }}"
+                   onkeyup="showSuggestions(this.value)"
+                   oninput="this.value = this.value.toUpperCase()"
+                   autocomplete="off">
+
+            <div id="suggestions"></div>
+        </div>
+
+        <p>OR</p>
+
+        <!-- Dropdown -->
+        <select name="stock_select" onchange="updateInput(this.value)">
+            <option value="">-- Select Stock --</option>
+            <option value="AAPL">Apple</option>
+            <option value="TSLA">Tesla</option>
+            <option value="GOOGL">Google</option>
+            <option value="MSFT">Microsoft</option>
+            <option value="RELIANCE.NS">Reliance</option>
+            <option value="INFY.NS">Infosys</option>
+        </select>
+
+        <button type="submit">Predict</button>
+    </form>
+
+    <h3>Selected Stock: {{ stock }}</h3>
+
+    {% if error %}
+        <div class="error">{{ error }}</div>
+    {% endif %}
+</div>
+
+<div class="container">
+
+    <!-- LEFT SIDE -->
+    <div class="left">
+
+        <h3>📈 7-Day Future Prediction</h3>
+        <canvas id="futureChart"></canvas>
+
+        <h3>📊 Actual vs Predicted</h3>
+        <canvas id="compareChart"></canvas>
+
+    </div>
+
+    <!-- RIGHT SIDE -->
+    <div class="right">
+
+        <h3>📅 Future Data</h3>
+
+        <table>
+            <tr>
+                <th>Date</th>
+                <th>Price</th>
+            </tr>
+
+            {% for item in future_data %}
+            <tr>
+                <td>{{ item.date }}</td>
+                <td>{{ item.price }}</td>
+            </tr>
+            {% endfor %}
+        </table>
+
+    </div>
+
+</div>
+
+<script>
+/* 🔥 Auto-suggestions */
+const stocks = [
+    "AAPL","TSLA","GOOGL","MSFT","AMZN",
+    "NFLX","META","NVDA",
+    "RELIANCE.NS","TCS.NS","INFY.NS","HDFCBANK.NS"
+];
+
+function showSuggestions(value) {
+    let box = document.getElementById("suggestions");
+    box.innerHTML = "";
+
+    if (value.length === 0) return;
+
+    let filtered = stocks.filter(stock =>
+        stock.toLowerCase().includes(value.toLowerCase())
+    );
+
+    filtered.forEach(stock => {
+        let div = document.createElement("div");
+        div.innerHTML = stock;
+
+        div.onclick = function () {
+            document.getElementById("stock_input").value = stock;
+            box.innerHTML = "";
+        };
+
+        box.appendChild(div);
+    });
+}
+
+/* 🔥 Dropdown → input sync */
+function updateInput(value) {
+    document.getElementById("stock_input").value = value;
+}
+
+/* 📈 Future Chart */
+let labels = {{ future_data | map(attribute='date') | list | tojson }};
+let prices = {{ future_data | map(attribute='price') | list | tojson }};
+
+if (prices.length > 0) {
+    new Chart(document.getElementById('futureChart'), {
+        type: 'line',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: 'Future Price',
+                data: prices,
+                borderWidth: 2
+            }]
+        }
+    });
+}
+
+/* 📊 Actual vs Predicted */
+let dates = {{ dates | tojson }};
+let actual = {{ actual | tojson }};
+let predicted = {{ predicted | tojson }};
+
+if (actual.length > 0) {
+    new Chart(document.getElementById('compareChart'), {
+        type: 'line',
+        data: {
+            labels: dates,
+            datasets: [
+                { label: 'Actual', data: actual, borderWidth: 2 },
+                { label: 'Predicted', data: predicted, borderWidth: 2 }
+            ]
+        }
+    });
+}
+</script>
+
+</body>
+</html>
